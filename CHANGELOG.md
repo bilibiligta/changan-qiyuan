@@ -3,6 +3,21 @@
 版本号规则：`0.x.y`，x 增加 = 新增功能，y 增加 = 修 bug。
 HACS 会根据本文件与 GitHub Release 提示更新，**发版时请把对应的 tag 打成 Release**。
 
+## v0.10.0
+
+- 新增：**车辆卡片并入集成** —— 卡片 JS（v0.4.0）和背景图都在 `custom_components/changan_qiyuan/frontend/`，
+  集成启动时自动挂静态目录 `/changan_qiyuan/frontend/` 并注入前端（`add_extra_js_url`），装完即用，
+  不用再单独装卡片仓库、也不用加 `/local/...` 资源
+- 新增：自动清理旧卡片资源 —— 检测到 Lovelace 里 `/local/changan-qiyuan/...` 的旧资源会删除并弹持久通知
+  （旧 JS 会盖住新版）；其它 Lovelace 资源不动
+- 新增：**HA 里检查并一键更新版本** —— 新增 `update` 实体「长安启源 集成」：
+  每 15 分钟查一次本仓库最新 GitHub Release，显示是否有新版本、发布说明与链接；
+  点「安装」会下载对应 tag 的源码包 → 校验 manifest 版本 → 备份旧版到
+  `/config/.changan_qiyuan_backup/<旧版本号>/` → 覆盖集成目录 → 自动重启 HA
+- 增强：升级失败保护 —— 发布包版本与目标 tag 不一致直接拒绝；写入出错自动回滚；断网/限流只保留「已是最新」
+- 变更：manifest 版本 0.10.0，`dependencies: ["http"]`，`after_dependencies: ["frontend", "lovelace"]`
+- 兼容：卡片已有 `customElements.get()` 保护，旧资源即使残留也不会重复定义
+
 ## v0.9.2
 
 - 修复：添加集成时「验证码错误或已过期」把两类失败混成同一句 —— 现在分成

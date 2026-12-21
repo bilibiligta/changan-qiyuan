@@ -452,3 +452,33 @@ BINARY_SENSORS: tuple[BinaryDesc, ...] = (
     BinaryDesc("driverSeatHeatStatus", "主驾座椅加热状态", None, (1, 2, 3), "mdi:car-seat-heater"),
     BinaryDesc("passengerSeatHeatStatus", "副驾座椅加热状态", None, (1, 2, 3), "mdi:car-seat-heater"),
 )
+
+# ------------------------------------------------------------------ 版本 / 前端
+# 「集成 + 卡片」合并后，两者共用同一个版本号：卡片 JS 就放在
+# custom_components/changan_qiyuan/frontend/ 里，由集成挂成静态目录并自动注入前端。
+GITHUB_REPO = "bilibiligta/changan-qiyuan"
+GITHUB_RELEASES_API = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+# 直接下 tag 的源码 zip（codeload，不消耗 API 配额），装的时候只取集成子目录
+GITHUB_TAG_ZIP = f"https://github.com/{GITHUB_REPO}/archive/refs/tags/{{tag}}.zip"
+
+# 集成自带的卡片静态目录（不要用 /local，那是用户手动维护的 config/www）
+FRONTEND_URL_PATH = "/changan_qiyuan/frontend"
+CARD_JS_NAME = "changan-qiyuan-card.js"
+CARD_BG_NAME = "a07-bg.png"
+# 旧版卡片的资源地址前缀：合并后要自动删掉这些 Lovelace 资源，否则旧 JS 会盖住新版
+LEGACY_CARD_URL_PREFIXES = ("/local/changan-qiyuan/",)
+
+
+def _read_manifest_version() -> str:
+    """读 manifest.json 里的版本号（更新实体与前端缓存串都用它）。"""
+    import json
+    from pathlib import Path
+
+    try:
+        raw = Path(__file__).with_name("manifest.json").read_text(encoding="utf-8")
+        return str(json.loads(raw).get("version") or "0.0.0")
+    except (OSError, ValueError):
+        return "0.0.0"
+
+
+INTEGRATION_VERSION = _read_manifest_version()

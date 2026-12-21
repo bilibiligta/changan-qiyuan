@@ -43,10 +43,11 @@ from .const import (
     DOMAIN,
 )
 from .coordinator import ChanganCoordinator
+from .frontend import async_setup_frontend
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[str] = ["sensor", "binary_sensor"]
+PLATFORMS: list[str] = ["sensor", "binary_sensor", "update"]
 CONTROL_PLATFORMS: list[str] = ["climate", "switch", "select", "lock", "cover", "button"]
 
 SERVICE_CONTROL = "control"
@@ -83,6 +84,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await coordinator.async_config_entry_first_refresh()
 
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
+
+    # 卡片（JS + 背景图）随集成提供：挂静态目录 + 注入前端，并清掉旧的 /local 资源。
+    # 内部已吞掉异常，前端出问题不影响车况/控车。
+    await async_setup_frontend(hass)
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # 控车实体始终创建：没填控车码时实体存在但不可用（available=False），

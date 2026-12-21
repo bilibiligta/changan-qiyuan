@@ -145,6 +145,22 @@ automation:
 </details>
 
 <details>
+<summary><b>添加集成时提示「验证码错误或已过期」</b></summary>
+
+v0.9.2 起表单会区分两类失败，并在描述里显示一行脱敏「诊断（反馈 issue 时请附上）：stage=…, code=…」：
+
+- `stage=send_sms`：短信没发出去（云端拒绝了这次请求）
+- `stage=login`：验证码没过登录（真的错了/过期/被新码顶掉）
+- `stage=car_detail` / `stage=car_id`：**验证码已通过、登录成功，但没查到车辆**，和验证码无关。
+  新车型（如 Q06）或「被分享账户」如果还查不到车，请把这一行连同车型、HA 版本反馈到
+  [GitHub issue](https://github.com/bilibiligta/changan-qiyuan/issues)。
+
+同时在 **设置 → 系统 → 日志** 里会有一条
+`长安启源登录诊断: stage=… code=… detail=…` 的警告，只含失败阶段、云端错误码和云端 msg，
+不含手机号、验证码、token；反馈时只贴这一行即可。
+</details>
+
+<details>
 <summary><b>寻车 / 开哨兵点不动</b></summary>
 
 这类属于「深度唤醒」指令，车辆熄火休眠时云端会 90 秒左右超时（实测），不是配置问题；车辆唤醒状态下可正常使用。

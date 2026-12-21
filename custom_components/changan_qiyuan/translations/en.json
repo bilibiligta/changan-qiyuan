@@ -3,12 +3,12 @@
     "step": {
       "user": {
         "title": "Changan Qiyuan · Sign in",
-        "description": "Enter the owner phone number. An SMS verification code will be sent.",
+        "description": "Enter the owner phone number. An SMS verification code will be sent.{diag}",
         "data": { "phone": "Phone number" }
       },
       "code": {
         "title": "SMS code",
-        "description": "A code was sent to {phone}. Enter the 6-digit code.",
+        "description": "A code was sent to {phone}. Enter the 6-digit code.{diag}",
         "data": { "verify_code": "Verification code" }
       },
       "pin": {
@@ -22,13 +22,15 @@
       },
       "reauth_confirm": {
         "title": "Re-authenticate",
-        "description": "The login session expired. Please verify your phone number again.",
+        "description": "The login session expired. Please verify your phone number again.{diag}",
         "data": { "phone": "Phone number" }
       }
     },
     "error": {
       "cannot_connect": "Cannot connect to Changan server",
-      "invalid_auth": "Invalid or expired verification code",
+      "invalid_auth": "Sign-in rejected: the verification code is wrong or expired. If you are sure it is the latest code you received, please report the diagnostic line shown here in a GitHub issue",
+      "vehicle_lookup_failed": "The verification code was accepted and sign-in succeeded, but no vehicle was found (this is not a code problem). For new models such as Q06 or vehicles shared with you by someone else, please report the diagnostic line shown here in a GitHub issue",
+      "sms_failed": "Sending the SMS verification code failed: the cloud did not accept the request. Please report the diagnostic line shown here in a GitHub issue",
       "invalid_pin": "Control PIN rejected"
     },
     "abort": {

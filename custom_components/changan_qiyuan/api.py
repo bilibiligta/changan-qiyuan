@@ -59,11 +59,53 @@ class ChanganError(Exception):
 
 
 class ChanganAuthError(ChanganError):
-    """token 失效 / 登录失败。"""
+    """token 失效 / 登录失败 / 登录成功但取不到车辆。
+
+    stage 标明失败发生在哪一步（send_sms / login / car_detail / car_id / car_data），
+    code 是云端业务码。config_flow 只把 stage + code 记进日志（不含手机号/token），
+    用于区分「验证码没通过登录」和「登录成功但没查到车辆」。
+    """
+
+    def __init__(self, message: str, *, stage: str | None = None, code: Any = None):
+        super().__init__(message)
+        self.stage = stage
+        self.code = code
 
 
 class ChanganConnectionError(ChanganError):
     """网络异常。"""
+
+
+def _resp_code(resp: dict) -> Any:
+    """云端业务码；能转 int 就转（有的接口返回字符串 '0'）。"""
+    code = resp.get("code")
+    if code is None:
+        code = resp.get("status_code")
+    try:
+        return int(code)
+    except (TypeError, ValueError):
+        return code
+
+
+def _resp_ok(resp: dict) -> bool:
+    """业务是否成功：有 code 看 code，没有 code 时看 success。"""
+    if resp.get("success") is False:
+        return False
+    return _resp_code(resp) in (None, 0)
+
+
+def _resp_message(resp: dict) -> str:
+    return str(resp.get("msg") or resp.get("message") or "")
+
+
+def _data_shape(data: Any) -> str:
+    """脱敏的结构描述（只记类型/键名/数量，不记值），用于诊断响应形态变化。"""
+    if isinstance(data, dict):
+        return "dict keys=" + ",".join(sorted(str(k) for k in data)[:30])
+    if isinstance(data, list):
+        first = sorted(str(k) for k in data[0]) if data and isinstance(data[0], dict) else []
+        return f"list len={len(data)} first_keys=" + ",".join(first[:30])
+    return type(data).__name__
 
 
 class ChanganControlError(ChanganError):
@@ -161,7 +203,15 @@ class ChanganQiyuanApi:
 
     # --- 登录 ---
     async def send_sms(self, phone: str) -> dict:
-        return await self._request("POST", PATH_SEND_SMS, data={"phone": phone, "type": 1})
+        resp = await self._request("POST", PATH_SEND_SMS, data={"phone": phone, "type": 1})
+        # 旧版直接忽略了发码响应：短信被限流/号码不合格时仍会进到「输验证码」那一步，
+        # 最后却显示「验证码错误」。这里把真实业务码抛出来。
+        if not _resp_ok(resp):
+            raise ChanganAuthError(
+                f"发送验证码失败: code={_resp_code(resp)} msg={_resp_message(resp)}",
+                stage="send_sms", code=_resp_code(resp),
+            )
+        return resp
 
     async def login(self, phone: str, verify_code: str) -> str:
         resp = await self._request(
@@ -170,7 +220,12 @@ class ChanganQiyuanApi:
         data = resp.get("data") or {}
         token = data.get("token") or data.get("accessToken") or resp.get("token")
         if not token:
-            raise ChanganAuthError(f"登录失败: {resp}")
+            # 不再把整个响应拼进异常文本（里面可能回显手机号）；只留业务码/提示/结构。
+            raise ChanganAuthError(
+                f"登录失败: code={_resp_code(resp)} msg={_resp_message(resp)}"
+                f" data[{_data_shape(data)}]",
+                stage="login", code=_resp_code(resp),
+            )
         self.token = token
 
         exp = (resp.get("data") or {}).get("expires_in") or resp.get("expires_in")
@@ -194,18 +249,56 @@ class ChanganQiyuanApi:
     # --- 车辆 ---
     async def car_detail(self) -> dict:
         resp = await self._request("GET", PATH_CAR_DETAIL, params=self._params(type=0))
-        if resp.get("code") not in (0, "0", None):
-            raise ChanganAuthError(f"获取车辆信息失败: {resp}")
+        if not _resp_ok(resp):
+            raise ChanganAuthError(
+                f"获取车辆信息失败: code={_resp_code(resp)} msg={_resp_message(resp)}",
+                stage="car_detail", code=_resp_code(resp),
+            )
         return resp
 
     async def car_id(self, refresh: bool = False) -> str:
         if self._car_id and not refresh:
             return self._car_id
         detail = await self.car_detail()
-        self._car_id = (detail.get("data") or {}).get("carId")
-        if not self._car_id:
-            raise ChanganAuthError("carId 为空，账号下可能没有车辆")
+        data = detail.get("data")
+        car_id = self._extract_car_id(data)
+        if not car_id:
+            raise ChanganAuthError(
+                f"登录成功但没查到车辆: carId 为空; data[{_data_shape(data)}]",
+                stage="car_id",
+            )
+        self._car_id = car_id
         return self._car_id
+
+    @staticmethod
+    def _extract_car_id(data: Any) -> str | None:
+        """从 car/detail 的 data 里取 carId。
+
+        A07 实测是 data.carId（dict）；不同车型/多车账号也可能把它放在 list 或
+        carList/cars/list/records 里，这里都兼容一下，避免误报「验证码错误」。
+        """
+        if isinstance(data, list):
+            return next(
+                (c.get("carId") for c in data if isinstance(c, dict) and c.get("carId")),
+                None,
+            )
+        if not isinstance(data, dict):
+            return None
+        if data.get("carId"):
+            return data["carId"]
+        for key in ("carList", "cars", "list", "records", "carInfoList", "carInfo"):
+            items = data.get(key)
+            if isinstance(items, dict) and items.get("carId"):
+                return items["carId"]
+            if isinstance(items, list):
+                found = next(
+                    (c.get("carId") for c in items
+                     if isinstance(c, dict) and c.get("carId")),
+                    None,
+                )
+                if found:
+                    return found
+        return None
 
     async def car_data(self) -> dict:
         car_id = await self.car_id()
@@ -216,7 +309,10 @@ class ChanganQiyuanApi:
             data={"carId": car_id, "keys": "*"},
         )
         if resp.get("code") not in (0, "0", None):
-            raise ChanganAuthError(f"获取车况失败: {resp.get('code')} {resp.get('msg')}")
+            raise ChanganAuthError(
+                f"获取车况失败: {resp.get('code')} {resp.get('msg')}",
+                stage="car_data", code=_resp_code(resp),
+            )
         return resp.get("data") or {}
 
     async def location(self) -> dict:

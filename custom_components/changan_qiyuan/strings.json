@@ -3,12 +3,12 @@
     "step": {
       "user": {
         "title": "长安启源 · 登录",
-        "description": "输入车主手机号，提交后会向该号码发送短信验证码。",
+        "description": "输入车主手机号，提交后会向该号码发送短信验证码。{diag}",
         "data": { "phone": "手机号" }
       },
       "code": {
         "title": "短信验证码",
-        "description": "验证码已发送到 {phone}，请输入收到的 6 位数字。",
+        "description": "验证码已发送到 {phone}，请输入收到的 6 位数字。{diag}",
         "data": { "verify_code": "验证码" }
       },
       "pin": {
@@ -22,13 +22,15 @@
       },
       "reauth_confirm": {
         "title": "重新登录",
-        "description": "登录态已失效，请重新输入手机号接收验证码。",
+        "description": "登录态已失效，请重新输入手机号接收验证码。{diag}",
         "data": { "phone": "手机号" }
       }
     },
     "error": {
       "cannot_connect": "连不上长安服务器，请检查网络或稍后重试",
-      "invalid_auth": "验证码错误或已过期，请重新获取",
+      "invalid_auth": "登录未通过：验证码错误或已过期。若确认填的就是最新收到的验证码，请把表单里的「诊断」一行反馈到 GitHub issue",
+      "vehicle_lookup_failed": "验证码已通过、登录成功，但没查到车辆（不是验证码问题）。若是 Q06 等新车型，或车辆是别人分享给你的「被分享账户」，请把表单里的「诊断」一行反馈到 GitHub issue",
+      "sms_failed": "发送短信验证码失败：云端没有接受这次请求。请把表单里的「诊断」一行反馈到 GitHub issue",
       "invalid_pin": "控车码校验失败"
     },
     "abort": {

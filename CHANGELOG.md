@@ -3,6 +3,19 @@
 版本号规则：`0.x.y`，x 增加 = 新增功能，y 增加 = 修 bug。
 HACS 会根据本文件与 GitHub Release 提示更新，**发版时请把对应的 tag 打成 Release**。
 
+## v0.9.2
+
+- 修复：添加集成时「验证码错误或已过期」把两类失败混成同一句 —— 现在分成
+  `invalid_auth`（验证码没过登录）、`vehicle_lookup_failed`（**验证码已通过、登录成功，但没查到车辆**）、
+  `sms_failed`（发码被云端拒绝），并区分了 `stage=send_sms / login / car_detail / car_id`（issue #1、#2）
+- 新增登录诊断：表单描述里显示一行脱敏诊断（`stage=…, code=…`），
+  HA 日志里对应一条 `长安启源登录诊断: stage=… code=… detail=…` 警告；
+  只含失败阶段、云端业务码和云端 msg，不含手机号、验证码、token
+- 修复：`send_sms` 以前不看云端响应 —— 现在检查业务码（`code`/`success`），被拒时直接报 `sms_failed`
+- 增强：`car/detail` 取 `carId` 兼容 `data` 为列表，以及 `carList`/`cars`/`list`/`records`/`carInfoList`/`carInfo` 包裹的形态；
+  仍取不到时错误里附上脱敏的响应结构（类型/键名，不含值），方便反馈新车型响应形态
+- 隐私：登录/车辆错误的异常文本不再拼接完整云端响应，只保留 code、msg 与响应结构
+
 ## v0.9.1
 
 - 新增：车况「新鲜度」监控 —— 「车况更新时间」传感器多了 `数据龄期(分钟)`、`数据陈旧`、

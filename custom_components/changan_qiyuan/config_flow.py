@@ -39,6 +39,22 @@ STEP_USER_SCHEMA = vol.Schema({vol.Required("phone"): str})
 STEP_CODE_SCHEMA = vol.Schema({vol.Required("verify_code"): str})
 
 
+def log_auth_failure(err: ChanganAuthError) -> str:
+    """打一行「长安启源登录诊断」警告，并返回给表单显示的脱敏诊断文本。
+
+    只包含失败阶段（send_sms / login / car_detail / car_id）、云端业务码和
+    云端 msg（就是「验证码错误」那一类提示），不含手机号、验证码、token。
+    用于区分「验证码没过登录」还是「登录成功但没查到车辆」（issue #1/#2）。
+    """
+    stage = getattr(err, "stage", None) or "?"
+    code = getattr(err, "code", None)
+    code_text = "?" if code is None else str(code)
+    _LOGGER.warning(
+        "长安启源登录诊断: stage=%s code=%s detail=%s", stage, code_text, err
+    )
+    return f"stage={stage}, code={code_text}"
+
+
 class ChanganConfigFlow(ConfigFlow, domain=DOMAIN):
     VERSION = 1
 
@@ -47,6 +63,12 @@ class ChanganConfigFlow(ConfigFlow, domain=DOMAIN):
         self._api: ChanganQiyuanApi | None = None
         self._token: str | None = None
         self._reauth_entry: ConfigEntry | None = None
+        # 上一次失败的脱敏诊断（stage/code），显示在表单描述里
+        self._diag: str = ""
+
+    def _diag_placeholder(self) -> str:
+        """表单描述里追加的一行诊断；没有失败时为空。"""
+        return f"\n\n诊断（反馈 issue 时请附上）：{self._diag}" if self._diag else ""
 
     # -------------------------------------------------------------- 工具
     @property
@@ -62,13 +84,19 @@ class ChanganConfigFlow(ConfigFlow, domain=DOMAIN):
             phone = user_input["phone"].strip()
             try:
                 await self._client.send_sms(phone)
+            except ChanganAuthError as err:
+                self._diag = log_auth_failure(err)
+                errors["base"] = "sms_failed"
             except ChanganConnectionError:
+                self._diag = "stage=send_sms, code=network"
                 errors["base"] = "cannot_connect"
             else:
                 self._phone = phone
+                self._diag = ""
                 return await self.async_step_code()
         return self.async_show_form(
-            step_id="user", data_schema=STEP_USER_SCHEMA, errors=errors
+            step_id="user", data_schema=STEP_USER_SCHEMA, errors=errors,
+            description_placeholders={"diag": self._diag_placeholder()},
         )
 
     async def async_step_code(self, user_input: dict | None = None) -> ConfigFlowResult:
@@ -77,16 +105,30 @@ class ChanganConfigFlow(ConfigFlow, domain=DOMAIN):
             code = user_input["verify_code"].strip()
             try:
                 self._token = await self._client.login(self._phone, code)
-                await self._client.car_id(refresh=True)
-            except ChanganAuthError:
+            except ChanganAuthError as err:
+                self._diag = log_auth_failure(err)
                 errors["base"] = "invalid_auth"
             except ChanganConnectionError:
+                self._diag = "stage=login, code=network"
                 errors["base"] = "cannot_connect"
             else:
-                return await self.async_step_pin()
+                # 登录已经成功：这一步失败是「查不到车辆」，不能再说「验证码错误」。
+                try:
+                    await self._client.car_id(refresh=True)
+                except ChanganAuthError as err:
+                    self._diag = log_auth_failure(err)
+                    errors["base"] = "vehicle_lookup_failed"
+                except ChanganConnectionError:
+                    self._diag = "stage=car_detail, code=network"
+                    errors["base"] = "cannot_connect"
+                else:
+                    self._diag = ""
+                    return await self.async_step_pin()
         return self.async_show_form(
             step_id="code", data_schema=STEP_CODE_SCHEMA, errors=errors,
-            description_placeholders={"phone": self._phone or ""},
+            description_placeholders={
+                "phone": self._phone or "", "diag": self._diag_placeholder(),
+            },
         )
 
     async def async_step_pin(self, user_input: dict | None = None) -> ConfigFlowResult:
@@ -167,12 +209,18 @@ class ChanganConfigFlow(ConfigFlow, domain=DOMAIN):
             self._phone = user_input["phone"].strip()
             try:
                 await self._client.send_sms(self._phone)
+            except ChanganAuthError as err:
+                self._diag = log_auth_failure(err)
+                errors["base"] = "sms_failed"
             except ChanganConnectionError:
+                self._diag = "stage=send_sms, code=network"
                 errors["base"] = "cannot_connect"
             else:
+                self._diag = ""
                 return await self.async_step_code()
         return self.async_show_form(
-            step_id="reauth_confirm", data_schema=STEP_USER_SCHEMA, errors=errors
+            step_id="reauth_confirm", data_schema=STEP_USER_SCHEMA, errors=errors,
+            description_placeholders={"diag": self._diag_placeholder()},
         )
 
     # -------------------------------------------------------------- 选项
